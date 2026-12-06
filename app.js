@@ -1,12 +1,67 @@
-// SESSION CONFIGURATION
-const MongoStore = require("connect-mongo");
 
+// LOAD ENVIRONMENT VARIABLES
+if (process.env.NODE_ENV !== "production") {
+    require("dotenv").config();
+}
+
+// IMPORT PACKAGES
+const express = require("express");
+const app = express();
+
+const mongoose = require("mongoose");
+const path = require("path");
+
+const methodOverride = require("method-override");
+const ejsMate = require("ejs-mate");
+const ExpressError = require("./utils/ExpressError");
+
+const session = require("express-session");
+const MongoStore = require("connect-mongo");
+const flash = require("connect-flash");
+
+const passport = require("passport");
+const LocalStrategy = require("passport-local");
+
+const listingRouter = require("./routes/listing.js");
+const reviewRouter = require("./routes/review.js");
+const userRouter = require("./routes/user.js");
+
+const User = require("./models/user.js");
+
+// RENDER CONFIGURATION
 app.set("trust proxy", 1);
 
+// BASIC MIDDLEWARE
+app.use(express.urlencoded({ extended: true }));
+app.use(express.json());
+app.use(methodOverride("_method"));
+app.use(express.static(path.join(__dirname, "public")));
+
+// EJS SETUP
+app.set("views", path.join(__dirname, "views"));
+app.set("view engine", "ejs");
+app.engine("ejs", ejsMate);
+
+// DATABASE URL
+const MONGO_URL = process.env.MONGO_URL;
+
+// SESSION CONFIGURATION
+if (!process.env.SESSION_SECRET) {
+    throw new Error("SESSION_SECRET is missing!");
+}
+
+if (!MONGO_URL) {
+    throw new Error("MONGO_URL is missing!");
+}
+
 const store = MongoStore.create({
-    mongoUrl: process.env.MONGO_URL,
+    mongoUrl: MONGO_URL,
     collectionName: "sessions",
     touchAfter: 24 * 3600
+});
+
+store.on("error", (err) => {
+    console.log("Session Store Error:", err);
 });
 
 const sessionOptions = {
@@ -25,6 +80,7 @@ const sessionOptions = {
 // SESSION AND FLASH
 app.use(session(sessionOptions));
 app.use(flash());
+
 // PASSPORT CONFIGURATION
 app.use(passport.initialize());
 app.use(passport.session());
@@ -39,6 +95,7 @@ app.use((req, res, next) => {
     res.locals.currUser = req.user || null;
     res.locals.success = req.flash("success");
     res.locals.error = req.flash("error");
+
     next();
 });
 
@@ -69,20 +126,16 @@ app.use((err, req, res, next) => {
 });
 
 // DATABASE CONNECTION AND SERVER
-const MONGO_URL = process.env.MONGO_URL;
-
 async function startServer() {
     try {
-        if (!MONGO_URL) {
-            throw new Error("MONGO_URL is missing from .env file!");
-        }
-
         await mongoose.connect(MONGO_URL);
 
-        console.log("Connected to Db!");
+        console.log("MongoDB Connected Successfully!");
 
-        app.listen(8080, () => {
-            console.log("Server is Listening to port 8080"); 
+        const PORT = process.env.PORT || 8080;
+
+        app.listen(PORT, () => {
+            console.log(`Server is listening on port ${PORT}`);
             console.log("RUNNING FILE:", __dirname);
         });
 
