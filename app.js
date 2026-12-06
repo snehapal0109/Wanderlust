@@ -1,4 +1,7 @@
 
+const dns = require("dns");
+dns.setServers(["8.8.8.8", "8.8.4.4"]);
+
 // LOAD ENVIRONMENT VARIABLES
 if (process.env.NODE_ENV !== "production") {
     require("dotenv").config();
@@ -16,7 +19,9 @@ const ejsMate = require("ejs-mate");
 const ExpressError = require("./utils/ExpressError");
 
 const session = require("express-session");
-const MongoStore = require("connect-mongo");
+const connectMongo = require("connect-mongo");
+// Har version ke saath chalta hai (v4, v5, v6)
+const MongoStore = connectMongo.MongoStore || connectMongo.default || connectMongo;
 const flash = require("connect-flash");
 
 const passport = require("passport");
@@ -42,18 +47,18 @@ app.set("views", path.join(__dirname, "views"));
 app.set("view engine", "ejs");
 app.engine("ejs", ejsMate);
 
-// DATABASE URL
+// ENV CHECKS
 const MONGO_URL = process.env.MONGO_URL;
-
-// SESSION CONFIGURATION
-if (!process.env.SESSION_SECRET) {
-    throw new Error("SESSION_SECRET is missing!");
-}
 
 if (!MONGO_URL) {
     throw new Error("MONGO_URL is missing!");
 }
 
+if (!process.env.SESSION_SECRET) {
+    throw new Error("SESSION_SECRET is missing!");
+}
+
+// SESSION STORE
 const store = MongoStore.create({
     mongoUrl: MONGO_URL,
     collectionName: "sessions",
@@ -86,7 +91,6 @@ app.use(passport.initialize());
 app.use(passport.session());
 
 passport.use(new LocalStrategy(User.authenticate()));
-
 passport.serializeUser(User.serializeUser());
 passport.deserializeUser(User.deserializeUser());
 
@@ -95,7 +99,6 @@ app.use((req, res, next) => {
     res.locals.currUser = req.user || null;
     res.locals.success = req.flash("success");
     res.locals.error = req.flash("error");
-
     next();
 });
 
@@ -104,14 +107,15 @@ app.get("/", (req, res) => {
     res.redirect("/login");
 });
 
-// LISTING ROUTES
+// ROUTES
 app.use("/listing", listingRouter);
-
-// REVIEW ROUTES
 app.use("/listing/:id/reviews", reviewRouter);
-
-// USER ROUTES
 app.use("/", userRouter);
+
+// 404 HANDLER
+app.use((req, res, next) => {
+    next(new ExpressError(404, "Page Not Found!"));
+});
 
 // ERROR HANDLER
 app.use((err, req, res, next) => {
@@ -129,16 +133,13 @@ app.use((err, req, res, next) => {
 async function startServer() {
     try {
         await mongoose.connect(MONGO_URL);
-
         console.log("MongoDB Connected Successfully!");
 
         const PORT = process.env.PORT || 8080;
 
         app.listen(PORT, () => {
             console.log(`Server is listening on port ${PORT}`);
-            console.log("RUNNING FILE:", __dirname);
         });
-
     } catch (err) {
         console.error("MongoDB Connection Error:", err);
         process.exit(1);
