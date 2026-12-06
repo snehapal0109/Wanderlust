@@ -1,58 +1,30 @@
-
-const dns = require("dns");
-dns.setServers(["8.8.8.8", "8.8.4.4"]);
-
-if (process.env.NODE_ENV !== "production") {
-    require("dotenv").config();
-}
-
-const express = require("express");
-const app = express();
-const mongoose = require("mongoose");
-const path = require("path");
-
-const methodOverride = require("method-override");
-const ejsMate = require("ejs-mate");
-const ExpressError = require("./utils/ExpressError");
-
-const session = require("express-session");
-const flash = require("connect-flash");
-
-const passport = require("passport");
-const LocalStrategy = require("passport-local");
-
-const listingRouter = require("./routes/listing.js");
-const reviewRouter = require("./routes/review.js");
-const userRouter = require("./routes/user.js");
-
-const User = require("./models/user.js");
-
-// BASIC MIDDLEWARE
-app.use(express.urlencoded({ extended: true }));
-app.use(express.json());
-app.use(methodOverride("_method"));
-app.use(express.static(path.join(__dirname, "public")));
-
-// EJS SETUP
-app.set("views", path.join(__dirname, "views"));
-app.set("view engine", "ejs");
-app.engine("ejs", ejsMate);
-
 // SESSION CONFIGURATION
+const MongoStore = require("connect-mongo");
+
+app.set("trust proxy", 1);
+
+const store = MongoStore.create({
+    mongoUrl: process.env.MONGO_URL,
+    collectionName: "sessions",
+    touchAfter: 24 * 3600
+});
+
 const sessionOptions = {
-    secret: process.env.SESSION_SECRET || "mysupersecretcode",
+    store,
+    secret: process.env.SESSION_SECRET,
     resave: false,
-    saveUninitialized: true,
+    saveUninitialized: false,
     cookie: {
         maxAge: 7 * 24 * 60 * 60 * 1000,
-        httpOnly: true
+        httpOnly: true,
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "lax"
     }
 };
 
 // SESSION AND FLASH
 app.use(session(sessionOptions));
 app.use(flash());
-
 // PASSPORT CONFIGURATION
 app.use(passport.initialize());
 app.use(passport.session());
