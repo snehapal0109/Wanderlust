@@ -2,10 +2,8 @@ const express = require("express");
 const router = express.Router({ mergeParams: true });
 const Listing = require("../models/listing.js");
 const wrapAsync = require("../utils/wrapAsync.js");
-const ExpressError = require("../utils/ExpressError.js");
 const Review = require("../models/review.js");
-const listing = require("../models/listing.js");
-const {validateReview} = require("../middleware.js");
+const { validateReview } = require("../middleware.js");
 
 // CREATE REVIEW ROUTE
 router.post(
@@ -22,15 +20,11 @@ router.post(
         }
 
         const newReview = new Review(req.body.review);
-
-        // Save review in database
         await newReview.save();
 
-        // Add review ID to listing without calling listing.save()
-        await Listing.findByIdAndUpdate(
-            id,
-            { $push: { reviews: newReview._id } }
-        );
+        await Listing.findByIdAndUpdate(id, {
+            $push: { reviews: newReview._id }
+        });
 
         req.flash("success", "New Review Created!");
         res.redirect(`/listing/${id}`);
